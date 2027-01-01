@@ -2,33 +2,66 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Scan QR - YS Coffee</title>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
-body{font-family:Arial;background:#000;color:#fff;text-align:center;padding:20px}
-h3{color:#f37021;letter-spacing:1px}
-#reader{max-width:340px;margin:16px auto;border:3px solid #f37021;border-radius:12px;overflow:hidden}
-a{color:#f37021}
+*{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:Arial;text-align:center;padding:16px}
+h2{color:#f37021;margin:8px 0 4px}p{font-size:13px;color:#ccc}
+#reader{width:100%;max-width:360px;margin:14px auto;background:#111;border:2px solid #f37021;border-radius:14px;overflow:hidden;min-height:280px}
+#log{background:#111;border:1px solid #333;border-radius:10px;padding:10px;font-size:12px;color:#ffb;min-height:44px;margin:10px auto;max-width:360px;text-align:left;white-space:pre-wrap}
+.btn{height:48px;padding:0 22px;border-radius:50px;border:none;background:#f37021;color:#fff;font-size:15px;font-weight:bold;margin:6px}
+.btn2{background:transparent;color:#f37021;border:2px solid #f37021}
+input{width:100%;max-width:360px;height:48px;border-radius:50px;border:1px solid #f37021;background:#111;color:#fff;text-align:center;font-size:16px;letter-spacing:2px;margin-top:8px}
 </style>
 </head>
 <body>
-<h3>KAMERA QR</h3>
-<div>Arahkan kamera ke QR voucher YS CODE</div>
+<h2>SCAN QR YS CODE</h2>
+<p>Arahkan kamera ke QR di meja / struk</p>
 <div id="reader"></div>
-<a href="http://wifi.yscoffee.my.id/login">Batal, kembali ke login</a>
+<button class="btn" onclick="startCam()">📷 MULAI KAMERA</button>
+<button class="btn btn2" onclick="stopCam()">BERHENTI</button>
+<div id="log">Siap. Klik MULAI KAMERA.</div>
+<input id="manual" placeholder="ATAU KETIK KODE MANUAL">
+<button class="btn" onclick="goCode(document.getElementById('manual').value)">LOGIN PAKAI KODE INI</button>
 <script>
-var done=false;
-function onScan(text){
-  if(done) return; done=true;
-  var code=(text||'').trim();
-  try{
-    var u=new URL(code);
-    code=u.searchParams.get('username')||code;
-  }catch(e){}
-  location.href='http://wifi.yscoffee.my.id/login?username='+encodeURIComponent(code)+'&password='+encodeURIComponent(code);
+var qr=null, started=false;
+function log(t){document.getElementById('log').textContent=t;}
+function goCode(code){
+  code=(code||'').trim();
+  if(!code){log('Kode kosong.');return;}
+  log('Login pakai kode: '+code+' ...');
+  // Balik ke portal, kirim kode sebagai voucher
+  // Ganti sesuai IP hotspot kamu kalau portal bukan ini:
+  location.href='http://192.168.10.1/login?username='+encodeURIComponent(code)+'&password='+encodeURIComponent(code);
 }
-new Html5QrcodeScanner('reader',{fps:10,qrbox:250,rememberLastUsedCamera:true}).render(onScan,function(){});
+async function startCam(){
+  if(started){log('Kamera sudah jalan.');return;}
+  try{
+    if(!window.isSecureContext) log('PERINGATAN: halaman tidak HTTPS, kamera bisa ditolak.');
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){log('ERROR: Browser ini tidak dukung kamera. Buka di Chrome, bukan di popup WiFi.');return;}
+    // Minta izin dulu secara eksplisit
+    var stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    stream.getTracks().forEach(t=>t.stop());
+    log('Izin kamera OK, membuka scanner...');
+    qr=new Html5Qrcode('reader');
+    var cams=await Html5Qrcode.getCameras();
+    if(!cams||!cams.length){log('ERROR: Tidak ada kamera ketemu.');return;}
+    // Pilih kamera belakang
+    var back=cams.find(c=>/back|rear|environment/i.test(c.label))||cams[cams.length-1];
+    await qr.start(back.id,{fps:10,qrbox:{width:250,height:250}},function(decoded){
+      log('QR ketemu: '+decoded);
+      stopCam(); goCode(decoded);
+    },function(e){});
+    started=true; log('Kamera jalan. Arahkan ke QR.');
+  }catch(e){
+    log('GAGAL KAMERA: '+(e.name||'')+' - '+(e.message||e)+'\n\nKlik titik 3 di atas > Buka di Chrome > Izinkan kamera.');
+  }
+}
+async function stopCam(){
+  try{if(qr&&started){await qr.stop();await qr.clear();}}catch(e){}
+  started=false; log('Kamera berhenti.');
+}
 </script>
 </body>
 </html>
