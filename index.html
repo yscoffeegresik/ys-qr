@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan QR - YS Coffee</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+body{font-family:Arial;background:#000;color:#fff;text-align:center;padding:20px}
+h3{color:#f37021;letter-spacing:1px}
+#reader{max-width:340px;margin:16px auto;border:3px solid #f37021;border-radius:12px;overflow:hidden}
+a{color:#f37021}
+</style>
+</head>
+<body>
+<h3>KAMERA QR</h3>
+<div>Arahkan kamera ke QR voucher YS CODE</div>
+<div id="reader"></div>
+<a href="http://wifi.yscoffee.my.id/login">Batal, kembali ke login</a>
+<script>
+var done=false;
+function onScan(text){
+  if(done) return; done=true;
+  var code=(text||'').trim();
+  try{
+    var u=new URL(code);
+    code=u.searchParams.get('username')||code;
+  }catch(e){}
+  location.href='http://wifi.yscoffee.my.id/login?username='+encodeURIComponent(code)+'&password='+encodeURIComponent(code);
+}
+new Html5QrcodeScanner('reader',{fps:10,qrbox:250,rememberLastUsedCamera:true}).render(onScan,function(){});
+</script>
+</body>
+</html>
