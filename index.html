@@ -6,61 +6,113 @@
 <title>Scan QR - YS Coffee</title>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#000;color:#fff;font-family:Arial;text-align:center;padding:16px}
-h2{color:#f37021;margin:8px 0 4px}p{font-size:13px;color:#ccc}
-#reader{width:100%;max-width:360px;margin:14px auto;background:#111;border:2px solid #f37021;border-radius:14px;overflow:hidden;min-height:280px}
-#log{background:#111;border:1px solid #333;border-radius:10px;padding:10px;font-size:12px;color:#ffb;min-height:44px;margin:10px auto;max-width:360px;text-align:left;white-space:pre-wrap}
-.btn{height:48px;padding:0 22px;border-radius:50px;border:none;background:#f37021;color:#fff;font-size:15px;font-weight:bold;margin:6px}
-.btn2{background:transparent;color:#f37021;border:2px solid #f37021}
-input{width:100%;max-width:360px;height:48px;border-radius:50px;border:1px solid #f37021;background:#111;color:#fff;text-align:center;font-size:16px;letter-spacing:2px;margin-top:8px}
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:#fff;font-family:Arial,Helvetica,sans-serif;text-align:center;padding:18px}
+h2{color:#f37021;margin:10px 0 4px;letter-spacing:.5px}
+p{font-size:13px;color:#ccc;margin:0 0 14px;line-height:1.5}
+#reader{width:100%;max-width:360px;margin:14px auto;background:#111;border:2px solid #f37021;border-radius:14px;overflow:hidden;min-height:120px}
+#log{background:#111;border:1px solid #333;border-radius:10px;padding:10px;font-size:12.5px;color:#ffe9b0;min-height:44px;margin:12px auto;max-width:360px;text-align:left;white-space:pre-wrap;line-height:1.5}
+.btn{width:100%;max-width:360px;height:52px;padding:0 22px;border-radius:50px;border:none;background:#f37021;color:#fff;font-size:16px;font-weight:bold;margin:6px auto;display:block;cursor:pointer;box-shadow:0 4px 12px rgba(243,112,33,.35)}
+.btn:active{background:#d92626;transform:scale(.98)}
+.btn2{background:transparent;color:#f37021;border:2px solid #f37021;box-shadow:none;font-size:14px;height:48px}
+.divider{max-width:360px;margin:20px auto 10px;display:flex;align-items:center;gap:10px;color:#aaa;font-size:11.5px;letter-spacing:.6px}
+.divider:before,.divider:after{content:"";flex:1;height:1px;background:#333}
+input[type=text]{width:100%;max-width:360px;height:48px;border-radius:50px;border:1px solid #f37021;background:#111;color:#fff;text-align:center;font-size:16px;letter-spacing:2px;margin:6px auto;display:block;padding:0 16px;outline:none}
+.footer{margin-top:20px;font-size:12px;color:#888}
 </style>
 </head>
 <body>
+
 <h2>SCAN QR YS CODE</h2>
-<p>Arahkan kamera ke QR di meja / struk</p>
+<p>Klik tombol oranye, foto QR di meja / struk,<br>otomatis login. Tanpa buka Chrome.</p>
+
+<input type="file" id="photoQR" accept="image/*" capture="environment" style="display:none">
+<button class="btn" onclick="document.getElementById('photoQR').click()">📸 FOTO QR</button>
+
 <div id="reader"></div>
-<button class="btn" onclick="startCam()">📷 MULAI KAMERA</button>
-<button class="btn btn2" onclick="stopCam()">BERHENTI</button>
-<div id="log">Siap. Klik MULAI KAMERA.</div>
-<input id="manual" placeholder="ATAU KETIK KODE MANUAL">
+<div id="log">Siap. Klik FOTO QR di atas.</div>
+
+<button class="btn btn2" onclick="startCam()">📷 Kamera Live (kalau di Chrome)</button>
+<button class="btn btn2" onclick="stopCam()">Berhenti</button>
+
+<div class="divider">ATAU KETIK MANUAL</div>
+<input type="text" id="manual" placeholder="MASUKKAN YS CODE" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
 <button class="btn" onclick="goCode(document.getElementById('manual').value)">LOGIN PAKAI KODE INI</button>
+
+<div class="footer">@YS'Coffee2027</div>
+
 <script>
-var qr=null, started=false;
-function log(t){document.getElementById('log').textContent=t;}
-function goCode(code){
-  code=(code||'').trim();
-  if(!code){log('Kode kosong.');return;}
-  log('Login pakai kode: '+code+' ...');
-  // Balik ke portal, kirim kode sebagai voucher
-  // Ganti sesuai IP hotspot kamu kalau portal bukan ini:
-  location.href='http://192.168.10.1/login?username='+encodeURIComponent(code)+'&password='+encodeURIComponent(code);
-}
-async function startCam(){
-  if(started){log('Kamera sudah jalan.');return;}
+// IP portal MikroTik kamu. Kalau login dari QR gagal, cek di Winbox:
+// /ip hotspot print  -> lihat address-nya, ganti IP di bawah ini
+var PORTAL_IP = '192.168.10.1';
+
+var qr = null, started = false;
+
+function log(t){ document.getElementById('log').textContent = t; }
+
+function extractCode(text){
+  text = (text || '').trim();
+  // Kalau QR isinya link login, ambil username-nya aja
   try{
-    if(!window.isSecureContext) log('PERINGATAN: halaman tidak HTTPS, kamera bisa ditolak.');
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){log('ERROR: Browser ini tidak dukung kamera. Buka di Chrome, bukan di popup WiFi.');return;}
-    // Minta izin dulu secara eksplisit
-    var stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
-    stream.getTracks().forEach(t=>t.stop());
+    if(text.indexOf('username=') !== -1){
+      var u = new URL(text);
+      var user = u.searchParams.get('username');
+      if(user) return user.trim();
+    }
+  }catch(e){}
+  return text;
+}
+
+function goCode(code){
+  code = extractCode(code);
+  if(!code){ log('Kode kosong.'); return; }
+  log('QR ketemu: ' + code + '\nLogin sekarang...');
+  location.href = 'http://' + PORTAL_IP + '/login?username=' + encodeURIComponent(code) + '&password=' + encodeURIComponent(code);
+}
+
+// FOTO QR - ini yang jalan di popup WiFi
+document.getElementById('photoQR').addEventListener('change', async function(e){
+  var file = e.target.files[0];
+  if(!file) return;
+  log('Membaca foto QR...');
+  try{
+    var scanner = new Html5Qrcode('reader');
+    var decoded = await scanner.scanFile(file, true);
+    try{ await scanner.clear(); }catch(err){}
+    goCode(decoded);
+  }catch(err){
+    log('QR di foto tidak kebaca.\nFoto lebih dekat, jangan blur, cahaya cukup, QR harus penuh di frame. Coba FOTO QR lagi.');
+  }
+  e.target.value = '';
+});
+
+// KAMERA LIVE - cadangan, biasanya cuma jalan di Chrome
+async function startCam(){
+  if(started){ log('Kamera sudah jalan.'); return; }
+  try{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      log('Browser ini tidak dukung kamera live.\nPakai tombol FOTO QR di atas aja.'); return;
+    }
+    var stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    stream.getTracks().forEach(function(t){ t.stop(); });
     log('Izin kamera OK, membuka scanner...');
-    qr=new Html5Qrcode('reader');
-    var cams=await Html5Qrcode.getCameras();
-    if(!cams||!cams.length){log('ERROR: Tidak ada kamera ketemu.');return;}
-    // Pilih kamera belakang
-    var back=cams.find(c=>/back|rear|environment/i.test(c.label))||cams[cams.length-1];
-    await qr.start(back.id,{fps:10,qrbox:{width:250,height:250}},function(decoded){
-      log('QR ketemu: '+decoded);
+    qr = new Html5Qrcode('reader');
+    var cams = await Html5Qrcode.getCameras();
+    if(!cams || !cams.length){ log('Tidak ada kamera ketemu. Pakai FOTO QR.'); return; }
+    var back = cams.find(function(c){ return /back|rear|environment/i.test(c.label); }) || cams[cams.length-1];
+    await qr.start(back.id, {fps:10, qrbox:{width:250,height:250}}, function(decoded){
       stopCam(); goCode(decoded);
-    },function(e){});
-    started=true; log('Kamera jalan. Arahkan ke QR.');
+    }, function(e){});
+    started = true;
+    log('Kamera jalan. Arahkan ke QR.');
   }catch(e){
-    log('GAGAL KAMERA: '+(e.name||'')+' - '+(e.message||e)+'\n\nKlik titik 3 di atas > Buka di Chrome > Izinkan kamera.');
+    log('Kamera live ditolak di popup WiFi, itu normal.\nPakai tombol FOTO QR di atas aja.');
   }
 }
+
 async function stopCam(){
-  try{if(qr&&started){await qr.stop();await qr.clear();}}catch(e){}
-  started=false; log('Kamera berhenti.');
+  try{ if(qr && started){ await qr.stop(); await qr.clear(); } }catch(e){}
+  started = false;
 }
 </script>
 </body>
